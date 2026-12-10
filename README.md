@@ -1,55 +1,53 @@
-# Supplementary Data and Analysis Scripts for Koala RNA-seq Dataset PRJEB21505
+# Koala ncRNA analysis — PRJEB21505
 
-## Overview
+Independent analysis of candidate noncoding RNAs and selected genomic-context genes in publicly available koala lymph-node RNA-seq data.
 
-This repository contains supplementary data, RNA-seq analysis outputs, sample metadata, and R scripts associated with the manuscript entitled:
+## Data and files
 
-**“Noncoding RNA expression profiles associated with koala retrovirus subtype composition: an exploratory transcriptomic study.”**
+Raw sequencing data: [ENA PRJEB21505](https://www.ebi.ac.uk/ena/browser/view/PRJEB21505), ERR2014766–ERR2014794. Of 29 runs, 22 are included in the analysis according to the source sample annotation: ABC (8), AB (1), AC (1), A (6), N (6). N is the dataset-defined analysis group; it should not be interpreted as equivalent to a negative nested-PCR result. The seven unclassified runs are not analyzed.
 
-The publicly available koala (*Phascolarctos cinereus*) RNA-seq dataset PRJEB21505 was independently analyzed to assess the reproducibility of candidate noncoding RNA (ncRNA) expression patterns associated with koala retrovirus (KoRV) subtype composition and to investigate expression associations between candidate ncRNAs and selected genomic-context genes.
+- `Accessions and metadata(1).xlsx`: unchanged author-supplied source workbook, including the historical gene-symbol labeling error described below.
+- `sample_metadata.csv`: accession-level metadata for all 29 runs, with the original fields, explicit analysis sample IDs, inclusion status and CPM denominator reconstructed from the supplied counts and CPM values. Raw/trimmed read numbers are metadata from the source workbook, not new fastp QC logs.
+- `ncRNA_candidates.saf`: 11 genomic intervals for nine candidate ncRNAs, exported from the source workbook (sheet `Sheet3`); locus-specific identifiers and coordinates are preserved.
+- `ncRNA_locus_counts.csv`: fractional locus-level counts for the 22 included samples (sheet `Sheet3 (4)`).
+- `raw_counts_key_lncRNA.csv`: candidate-level fractional counts (sheet `Sheet3 (6)`).
+- `target_ncRNAs_CPM.csv`: candidate-level CPM (sheet `final ncRNA_CPM`). The two loci of URS000063F033_38626 and URS000064027A_38626 are summed; sums were checked against the locus-level data.
+- `selected_genes.tsv`: symbols and stable Ensembl IDs for the nine selected genes.
+- `Key_genes_CPM_V2.csv`: unchanged author-supplied final nine-gene CPM matrix (22 samples), with FMR1 and FXR2 as distinct genes. The older source workbook contains eight genes and historically labels FMR1 as FXR2; the stable ID ENSPCIG00000022498 identifies FMR1. The newly supplied matrix supersedes that older gene expression table and includes FXR2 (ENSPCIG00000028979).
+- `Complete code_DE analysis_expression bar plot_Spearman correlation.R`: author-supplied downstream analysis code, with minimal reproducibility edits (exact sample/group and gene-set validation, FDR heatmap as default, corrected comment, removal of redundant CSV export, added FMR1 scatterplot generated from matched samples, explicit UTF-8 BOM handling for the supplied gene CSV). Statistical tests and adjustment procedures are unchanged.
+- `results/`: original author-supplied final DESeq2 ABC-versus-A, Wilcoxon and Spearman result tables. The DESeq2 V2 file was renamed to match the script output filename; all four tables retain their original contents. The historical name `gene_ABC_vs_A_Wilcoxon_BH.csv` is retained, although that table contains three contrasts.
 
-## Data Source
+## Read processing and quantification
 
-The original RNA-seq data are publicly available through the European Nucleotide Archive (ENA).
+The original workflow was described by the authors as follows (parameters are documented here; original upstream shell scripts and run logs were not supplied):
 
-- BioProject accession: PRJEB21505
-- Organism: *Phascolarctos cinereus*
-- Public dataset: https://www.ebi.ac.uk/ena/browser/view/PRJEB21505
+- fastp v1.3.6, default adapter trimming and quality filtering.
+- HISAT2 v2.2.3, koala assembly phaCin_unsw_v4.1 (GCA_002099425.1), `--dta --rna-strandness RF -p 8`.
+- SAMtools v1.24, coordinate sorting and indexing.
+- featureCounts v2.1.1, Ensembl release 116 (`koala_phaCin_unsw_v4.1.116.gtf`), exons grouped by `gene_id`; strandedness checked using `-s 0`, `-s 1` and `-s 2`, with `-s 2` retained. Gene counting settings include `-t exon -g gene_id -s 2 -p -B -C`. Individual reads from paired-end libraries were counted (no `--countReadPairs`). Candidate ncRNA counting uses the supplied SAF intervals. Fractional counting settings were `-M --fraction -O`; both unique/unambiguous and fractional matrices were generated. The candidate counts retained here are labeled fractional in the source workbook.
+- Candidate CPM = candidate count / total Ensembl gene-assigned counts for the sample × 1,000,000. The reconstructed denominators in `sample_metadata.csv` reproduce the supplied candidate CPM. The full transcriptome-wide count matrix and original per-run fastp, alignment and featureCounts QC reports were not supplied.
 
-## Sample Information
+Reference annotation: [Ensembl release 116](https://ftp.ensembl.org/pub/release-116/). Reference and FASTQ files are not duplicated here.
 
-The metadata file contains information for all 29 sequencing accessions. Of these, 22 samples were assigned to five dataset-defined groups and included in the downstream comparative expression analyses.
+## Running the downstream analysis
 
-The ABC-versus-A comparison was designated as the primary replicated subtype comparison. The AB and AC groups were interpreted descriptively because each contained only one biological sample.
+Use R with DESeq2, ashr, tidyverse, patchwork and svglite. Install dependencies if required:
 
-## Repository Contents
+```r
+install.packages(c("BiocManager", "ashr", "tidyverse", "patchwork", "svglite"))
+BiocManager::install("DESeq2")
+```
 
-This repository includes the following supplementary resources:
+From the repository root:
 
-- **Sample metadata:** Sequencing accession numbers, available sample characteristics, and KoRV subtype classifications.
-- **RNA-seq analysis outputs:** Gene and ncRNA expression data, count matrices, normalized expression values, and differential expression analysis results.
-- **Candidate ncRNA analysis:** Expression profiles of the nine selected candidate ncRNAs across KoRV subtype groups.
-- **Genomic-context gene analysis:** Expression profiles of eight selected genes associated with candidate ncRNA genomic regions.
-- **Correlation analysis:** Spearman correlation coefficients, nominal p-values, and false discovery rate (FDR)-adjusted p-values for ncRNA–gene expression associations.
-- **R scripts:** Scripts used for downstream statistical analyses, multiple-testing correction, data processing, and graphical visualization.
-- **Figure outputs:** Visualizations supporting the independent RNA-seq analysis presented in the manuscript.
+```sh
+Rscript "Complete code_DE analysis_expression bar plot_Spearman correlation.R"
+```
 
-## Statistical Analysis and Reproducibility
+The script writes DESeq2 outputs to `DESeq2_results/` and expression/correlation tables and plots to `ncRNA_gene_analysis_results_V3/`. It records `sessionInfo()` in both directories. Add the actual session information from the original analysis environment when available; package versions have not been inferred.
 
-The downstream analyses included differential expression assessment using DESeq2, counts-per-million (CPM)-based expression comparisons, Wilcoxon rank-sum tests, and Spearman rank correlation analyses. Multiple-testing correction was performed using the Benjamini–Hochberg procedure.
+DESeq2 rounds the fractional candidate counts to integers, fits `~ group` using the default DESeq2 normalization and dispersion estimation, applies Wald tests and ashr fold-change shrinkage. ABC versus A is the primary comparison; AB/AC contrasts are exploratory. Expression plots show log2(CPM + 1), group means and SEM where estimable. Two-sided Wilcoxon rank-sum tests compare ABC/A, ABC/N and A/N, with BH adjustment jointly across valid comparisons separately for the ncRNA and gene categories. Spearman correlations use untransformed CPM from the 22 matched samples; invariant features give undefined correlations. BH correction covers 72 valid correlations. Use the FDR heatmap for the manuscript; the nominal-p heatmap is exploratory. Pooled correlations do not establish regulatory interactions.
 
-The accompanying data and R scripts are provided to facilitate independent verification and reproduction of the reported downstream statistical analyses and graphical outputs, including Figure 7 of the manuscript.
+## Verification
 
-## Interpretation and Limitations
-
-The independent RNA-seq analysis was conducted as an exploratory assessment of the reproducibility of candidate ncRNA expression patterns. The unequal sample sizes, limited biological replication in certain subtype groups, and potential differences in host and sample characteristics should be considered when interpreting the results.
-
-The observed ncRNA–gene expression correlations represent statistical associations and do not establish direct molecular interactions, cis-regulation, or causal relationships.
-
-## Data Availability
-
-The original sequencing data remain publicly accessible through ENA under accession PRJEB21505. The processed expression data, sample annotations, statistical analysis outputs, and accompanying R scripts are provided in this repository to support research transparency and reproducibility.
-
-## Citation
-
-Users of these supplementary resources should cite the original PRJEB21505 dataset publication and the associated manuscript by Akter et al. in *npj Viruses*.
+All 72 estimable Spearman correlations (coefficients, nominal p-values and BH FDRs), all 27 gene Wilcoxon tests, and all 23 estimable ncRNA Wilcoxon tests (nominal p-values and BH FDRs) were independently recomputed from the supplied CPM matrices and matched the supplied results to numerical precision. Undefined tests also matched. The original result tables and final nine-gene CPM matrix are preserved unchanged. The R/DESeq2 workflow was not re-executed here, and original upstream QC reports and original session information were not supplied.
